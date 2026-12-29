@@ -54,6 +54,17 @@ public enum KeepAwakeMode: Equatable {
     }
 }
 
+/// The kinds of power assertion Keep Awake can hold.
+public enum KeepAwakeAssertion: Equatable {
+    case systemSleep
+    case displaySleep
+
+    /// The assertions to hold while Keep Awake is on; the display one is dropped when the display may sleep.
+    public static func required(allowDisplaySleep: Bool) -> [KeepAwakeAssertion] {
+        allowDisplaySleep ? [.systemSleep] : [.systemSleep, .displaySleep]
+    }
+}
+
 /// What survives a relaunch: the picked choice and, for timed choices, when it ends.
 public struct KeepAwakeState: Equatable {
     public var choice: KeepAwakeChoice

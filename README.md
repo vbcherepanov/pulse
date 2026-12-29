@@ -27,7 +27,7 @@ Pulse puts both into the menu bar. The total CPU load is always visible next to 
 - **Memory.** Used and total, counted the same way as "Memory Used" in Activity Monitor (app memory, wired and compressed), plus swap.
 - **Load average, uptime, process count.**
 - **Top five apps by CPU or by memory.** Helper processes are folded into the app they belong to: nineteen Chrome processes show as one row, `Google Chrome ×19`.
-- **Keep Awake.** 30 minutes, 1, 2, 4 or 8 hours, or until turned off. Stops both system sleep and display sleep on idle. The menu bar icon turns into a cup while it is on. A timed mode survives quitting and reopening the app.
+- **Keep Awake.** 30 minutes, 1, 2, 4 or 8 hours, or until turned off. Stops system sleep and display sleep on idle. A checkbox, "Let the display sleep", keeps the Mac awake but lets the screen turn off. The menu bar icon turns into a cup while it is on. A timed mode survives quitting and reopening the app.
 - **Opens on hover.** The panel appears when the pointer is over the menu bar item and goes away when it leaves. Click the item or the pin button to keep it open.
 - **Launch at login.** A checkbox in the panel.
 
@@ -66,7 +66,7 @@ To remove it, quit Pulse from the panel and delete it from Applications.
 - Per-core load comes from `host_processor_info`, memory from `host_statistics64`, swap from `vm.swapusage`.
 - CPU of your own processes is measured from the growth of their CPU time between two readings (`proc_pid_rusage`). macOS does not give these numbers for processes of other users, so those come from `ps`.
 - While the panel is closed, only the per-core counters are read, every 3 seconds. The process list is read only while the panel is open, every 1.5 seconds.
-- Keep Awake holds two power assertions (`PreventUserIdleSystemSleep` and `PreventUserIdleDisplaySleep`). macOS drops them by itself if the app quits. They show up in `pmset -g assertions` as "Pulse keep awake".
+- Keep Awake holds two power assertions (`PreventUserIdleSystemSleep` and `PreventUserIdleDisplaySleep`). With "Let the display sleep" on, it holds only the first. macOS drops them by itself if the app quits. They show up in `pmset -g assertions` as "Pulse keep awake".
 - The panel opens on hover by watching pointer movement. This needs no Accessibility permission and no Screen Recording permission.
 
 One measurement on an M-series Mac with the panel closed: 0.3% of one core and about 70 MB of memory.

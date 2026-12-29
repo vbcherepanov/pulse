@@ -159,6 +159,11 @@ final class KeepAwakeTests: XCTestCase {
         )
         XCTAssertEqual(KeepAwakeState.restore(choiceRaw: 12345, deadline: 0, now: now), .off)
     }
+
+    func testRequiredAssertions() {
+        XCTAssertEqual(KeepAwakeAssertion.required(allowDisplaySleep: false), [.systemSleep, .displaySleep])
+        XCTAssertEqual(KeepAwakeAssertion.required(allowDisplaySleep: true), [.systemSleep])
+    }
 }
 
 final class LiveSamplerTests: XCTestCase {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.0 (2026-12-29)
+
+- Keep Awake: new "Let the display sleep" checkbox. With it the Mac stays awake and the display can turn off. Off by default.
+
 ## 1.0.0 (2026-12-29)
 
 First public release.

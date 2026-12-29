@@ -157,6 +157,12 @@ struct PanelView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+            Toggle("Let the display sleep", isOn: Binding(
+                get: { model.allowDisplaySleep },
+                set: { model.setAllowDisplaySleep($0) }
+            ))
+            .toggleStyle(.checkbox)
+            .font(.callout)
         }
     }
 

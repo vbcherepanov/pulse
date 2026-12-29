@@ -24,6 +24,7 @@ final class MonitorModel: ObservableObject {
     @Published private(set) var problem: String?
     @Published private(set) var launchAtLogin: Bool
     @Published private(set) var keepAwake: KeepAwakeState = .off
+    @Published private(set) var allowDisplaySleep = false
     @Published var sort: SortKey = .cpu
     @Published var pinned = false
 
@@ -50,6 +51,7 @@ final class MonitorModel: ObservableObject {
         } catch {
             report("Could not keep the Mac awake", error)
         }
+        allowDisplaySleep = keepAwakeController.allowDisplaySleep
         syncKeepAwake()
         if !defaults.bool(forKey: Self.loginConfiguredKey) {
             setLaunchAtLogin(true)
@@ -77,6 +79,17 @@ final class MonitorModel: ObservableObject {
         } catch {
             report("Could not keep the Mac awake", error)
         }
+        syncKeepAwake()
+    }
+
+    func setAllowDisplaySleep(_ allowed: Bool) {
+        do {
+            try keepAwakeController.setAllowDisplaySleep(allowed)
+            problem = nil
+        } catch {
+            report("Could not keep the Mac awake", error)
+        }
+        allowDisplaySleep = keepAwakeController.allowDisplaySleep
         syncKeepAwake()
     }
 
