@@ -1,4 +1,5 @@
 import Foundation
+import os
 import PulseCore
 
 /// Runs the samplers on a background queue. Between panel openings it reads only the
@@ -7,6 +8,8 @@ final class SamplingEngine {
     struct Output {
         var system: SystemInfo
         var processes: ProcessInfoSnapshot?
+        /// Hottest CPU core in degrees Celsius; nil when the Mac gives no reading.
+        var temperature: Double?
     }
 
     private static let idleInterval: TimeInterval = 3
@@ -20,6 +23,14 @@ final class SamplingEngine {
     private let timer: DispatchSourceTimer
     private let system = SystemSampler()
     private let processes = ProcessSampler()
+    private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Pulse", category: "sampling")
+    private var temperature: TemperatureSampler?
+    /// Text of the last temperature failure, so that a failure repeating every tick is logged once.
+    private var temperatureProblem: String?
+    private var temperatureMissing = false
+    private var temperatureRetryAt = Date.distantPast
+    /// Pause before the sensor controller is opened again after a failure.
+    private static let temperatureRetryInterval: TimeInterval = 60
     private var detailed = false
     private let handler: (Result<Output, Error>) -> Void
 
@@ -44,7 +55,9 @@ final class SamplingEngine {
             if enabled {
                 deliver {
                     try self.processes.prime()
-                    return Output(system: try self.system.sample(), processes: nil)
+                    return Output(
+                        system: try self.system.sample(), processes: nil, temperature: self.readTemperature()
+                    )
                 }
                 timer.schedule(
                     deadline: .now() + Self.primeDelay,
@@ -63,7 +76,37 @@ final class SamplingEngine {
 
     private func tick() {
         deliver {
-            Output(system: try self.system.sample(), processes: self.detailed ? try self.processes.sample() : nil)
+            Output(
+                system: try self.system.sample(),
+                processes: self.detailed ? try self.processes.sample() : nil,
+                temperature: self.readTemperature()
+            )
+        }
+    }
+
+    /// The temperature is an extra: a Mac without readable sensors still shows load and memory,
+    /// so a failure here is logged and reported as "no reading" instead of failing the whole tick.
+    private func readTemperature() -> Double? {
+        guard !temperatureMissing, temperature != nil || Date() >= temperatureRetryAt else { return nil }
+        do {
+            let sampler = try temperature ?? TemperatureSampler()
+            temperature = sampler
+            let reading = try sampler.sample()
+            temperatureProblem = nil
+            return reading
+        } catch {
+            // Without sensors there is nothing to retry; any other failure gets a fresh connection later.
+            if case SamplerError.sensorsUnavailable = error {
+                temperatureMissing = true
+            }
+            temperature = nil
+            temperatureRetryAt = Date().addingTimeInterval(Self.temperatureRetryInterval)
+            let description = String(describing: error)
+            if description != temperatureProblem {
+                temperatureProblem = description
+                log.error("Could not read CPU temperature: \(description, privacy: .public)")
+            }
+            return nil
         }
     }
 

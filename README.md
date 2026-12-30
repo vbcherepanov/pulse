@@ -1,6 +1,6 @@
 # Pulse
 
-A small macOS menu bar monitor: CPU load per core, memory, the five heaviest apps, and a switch that keeps the Mac awake.
+A small macOS menu bar monitor: CPU load per core, CPU temperature, memory, the five heaviest apps, and a switch that keeps the Mac awake.
 
 [![Release](https://img.shields.io/github/v/release/vbcherepanov/pulse)](https://github.com/vbcherepanov/pulse/releases/latest)
 [![macOS 14+](https://img.shields.io/badge/macOS-14%2B-black.svg)](#requirements)
@@ -24,6 +24,7 @@ Pulse puts both into the menu bar. The total CPU load is always visible next to 
 
 - **CPU in the menu bar.** Total load in percent, refreshed every 3 seconds.
 - **Per-core bars.** One bar per core, user time in green and system time in red.
+- **CPU temperature.** The hottest CPU core, next to the load in the panel. A checkbox, "Temperature in menu bar", also puts it next to the percent value in the menu bar. Celsius or Fahrenheit follows System Settings.
 - **Memory.** Used and total, counted the same way as "Memory Used" in Activity Monitor (app memory, wired and compressed), plus swap.
 - **Load average, uptime, process count.**
 - **Top five apps by CPU or by memory.** Helper processes are folded into the app they belong to: nineteen Chrome processes show as one row, `Google Chrome ×19`.
@@ -33,7 +34,8 @@ Pulse puts both into the menu bar. The total CPU load is always visible next to 
 
 ## What it does not do
 
-- No GPU, temperature, fan, battery, disk or network readings.
+- No fan control. Pulse only reads; the fans stay under the control of macOS.
+- No GPU, fan speed, battery, disk or network readings.
 - No history and no graphs over time: the panel shows the current state only.
 - No way to quit or kill a process from the panel.
 - No settings window, themes or custom refresh intervals.
@@ -42,7 +44,7 @@ Pulse puts both into the menu bar. The total CPU load is always visible next to 
 
 ## Privacy
 
-Pulse makes no network connections. There is no telemetry, no analytics and no account. It reads CPU and memory counters from the system and, for processes of other users, the output of the system `ps` tool. It stores four small values in its own preferences: the keep-awake choice and its deadline, the menu bar position, and whether launch at login has been set up.
+Pulse makes no network connections. There is no telemetry, no analytics and no account. It reads CPU and memory counters and the CPU temperature sensors from the system and, for processes of other users, the output of the system `ps` tool. It stores a few small values in its own preferences: the keep-awake choice and its deadline, the menu bar position, whether the temperature goes into the menu bar, and whether launch at login has been set up.
 
 ## Install
 
@@ -59,13 +61,14 @@ To remove it, quit Pulse from the panel and delete it from Applications.
 ## Requirements
 
 - macOS 14 Sonoma or later.
-- Apple silicon or Intel. The build is universal; it has been tested on Apple silicon only.
+- Apple silicon or Intel. The build is universal; it has been tested on Apple silicon only (the temperature on an M2 Max).
 
 ## How it works
 
 - Per-core load comes from `host_processor_info`, memory from `host_statistics64`, swap from `vm.swapusage`.
 - CPU of your own processes is measured from the growth of their CPU time between two readings (`proc_pid_rusage`). macOS does not give these numbers for processes of other users, so those come from `ps`.
-- While the panel is closed, only the per-core counters are read, every 3 seconds. The process list is read only while the panel is open, every 1.5 seconds.
+- The temperature comes from the System Management Controller (`AppleSMC`), read-only and without administrator rights. Apple does not document the sensor names and they differ between chip generations: M1 to M6 are listed in the code, other Apple chips and Intel fall back to a rule on the sensor name. The value shown is the hottest core. Sensors of cores that macOS has powered down report nothing for a few seconds; the last reading is kept for up to 15 seconds meanwhile. On a Mac that gives no reading, the temperature is simply not shown.
+- While the panel is closed, only the per-core counters and the temperature are read, every 3 seconds. The process list is read only while the panel is open, every 1.5 seconds.
 - Keep Awake holds two power assertions (`PreventUserIdleSystemSleep` and `PreventUserIdleDisplaySleep`). With "Let the display sleep" on, it holds only the first. macOS drops them by itself if the app quits. They show up in `pmset -g assertions` as "Pulse keep awake".
 - The panel opens on hover by watching pointer movement. This needs no Accessibility permission and no Screen Recording permission.
 
@@ -101,7 +104,7 @@ NOTARY_PROFILE=<profile> scripts/release.sh   # dist/Pulse-<version>.dmg
 
 - `Sources/PulseCore`: samplers, grouping of processes into apps, keep-awake state, formatting. No UI, covered by tests.
 - `Sources/Pulse`: the menu bar item, the panel (SwiftUI) and the power assertions.
-- `Tests/PulseCoreTests`: 20 tests, two of them read the real machine.
+- `Tests/PulseCoreTests`: 34 tests, four of them read the real machine.
 
 ## Support the project
 

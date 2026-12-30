@@ -111,4 +111,13 @@ public enum SamplerError: Error, Equatable {
     case processList(errno: Int32)
     case psFailed(status: Int32)
     case psUnreadable
+    /// The Mac has no sensor controller, or none of its CPU temperature sensors could be found.
+    case sensorsUnavailable
+    case sensorKey(String)
+    case sensorRead(key: String, result: UInt8)
+}
+
+public enum TemperatureScale: Equatable {
+    case celsius
+    case fahrenheit
 }

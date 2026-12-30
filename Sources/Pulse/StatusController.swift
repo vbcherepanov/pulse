@@ -51,11 +51,13 @@ final class StatusController: NSObject {
         configurePanel()
         configureButton()
         watchPointer()
-        model.onLabelChange = { [weak self] cpu, awake in self?.updateLabel(cpu: cpu, awake: awake) }
+        model.onLabelChange = { [weak self] cpu, temperature, awake in
+            self?.updateLabel(cpu: cpu, temperature: temperature, awake: awake)
+        }
         pinObserver = model.$pinned.dropFirst().sink { [weak self] pinned in
             self?.pinChanged(pinned)
         }
-        updateLabel(cpu: 0, awake: false)
+        updateLabel(cpu: 0, temperature: nil, awake: false)
     }
 
     private func configurePanel() {
@@ -115,9 +117,9 @@ final class StatusController: NSObject {
         hoverChanged(over)
     }
 
-    private func updateLabel(cpu: Double, awake: Bool) {
+    private func updateLabel(cpu: Double, temperature: String?, awake: Bool) {
         guard let button = statusItem.button else { return }
-        let label = Formatting.percent(cpu)
+        let label = [Formatting.percent(cpu), temperature].compactMap { $0 }.joined(separator: " ")
         if label != lastLabel {
             button.title = label
             lastLabel = label

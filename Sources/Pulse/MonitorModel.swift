@@ -25,22 +25,36 @@ final class MonitorModel: ObservableObject {
     @Published private(set) var launchAtLogin: Bool
     @Published private(set) var keepAwake: KeepAwakeState = .off
     @Published private(set) var allowDisplaySleep = false
+    /// Hottest CPU core in degrees Celsius, refreshed while the panel is open.
+    @Published private(set) var temperature: Double?
+    /// False on Macs that give no CPU temperature reading.
+    @Published private(set) var temperatureAvailable = false
+    @Published private(set) var temperatureInMenuBar: Bool
     @Published var sort: SortKey = .cpu
     @Published var pinned = false
 
-    /// Total CPU load 0...1 and whether keep-awake is on; called for every reading, panel open or not.
-    var onLabelChange: ((_ cpu: Double, _ awake: Bool) -> Void)?
+    /// Total CPU load 0...1, the temperature text when it goes into the menu bar, and whether
+    /// keep-awake is on; called for every reading, panel open or not.
+    var onLabelChange: ((_ cpu: Double, _ temperature: String?, _ awake: Bool) -> Void)?
 
     private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Pulse", category: "monitor")
     private let keepAwakeController = KeepAwakeController()
     private var engine: SamplingEngine?
     private var panelVisible = false
     private var lastCPU = 0.0
+    private var lastTemperature: Double?
     private let defaults = UserDefaults.standard
     /// Set once the app has put itself into login items, so that a later "off" by the user stays off.
     private static let loginConfiguredKey = "launchAtLogin.configured"
+    private static let temperatureInMenuBarKey = "menuBar.showTemperature"
+
+    /// Celsius or Fahrenheit as chosen in System Settings.
+    var temperatureScale: TemperatureScale {
+        UnitTemperature(forLocale: .current) == .fahrenheit ? .fahrenheit : .celsius
+    }
 
     init() {
+        temperatureInMenuBar = defaults.bool(forKey: Self.temperatureInMenuBarKey)
         launchAtLogin = SMAppService.mainApp.status == .enabled
     }
 
@@ -67,6 +81,7 @@ final class MonitorModel: ObservableObject {
         panelVisible = visible
         if visible {
             processes = nil
+            temperature = lastTemperature
             launchAtLogin = SMAppService.mainApp.status == .enabled
         }
         engine?.setDetailed(visible)
@@ -93,6 +108,12 @@ final class MonitorModel: ObservableObject {
         syncKeepAwake()
     }
 
+    func setTemperatureInMenuBar(_ shown: Bool) {
+        temperatureInMenuBar = shown
+        defaults.set(shown, forKey: Self.temperatureInMenuBarKey)
+        updateLabel()
+    }
+
     func setLaunchAtLogin(_ enabled: Bool) {
         do {
             if enabled {
@@ -109,16 +130,29 @@ final class MonitorModel: ObservableObject {
 
     private func syncKeepAwake() {
         keepAwake = keepAwakeController.state
-        onLabelChange?(lastCPU, keepAwake.mode.isActive(at: Date()))
+        updateLabel()
+    }
+
+    private func updateLabel() {
+        let shownTemperature = temperatureInMenuBar ? lastTemperature : nil
+        let text = shownTemperature.map {
+            Formatting.temperature(celsius: $0, scale: temperatureScale, compact: true)
+        }
+        onLabelChange?(lastCPU, text, keepAwake.mode.isActive(at: Date()))
     }
 
     private func receive(_ result: Result<SamplingEngine.Output, Error>) {
         switch result {
         case .success(let output):
             lastCPU = output.system.totalCPU
-            onLabelChange?(lastCPU, keepAwake.mode.isActive(at: Date()))
+            lastTemperature = output.temperature
+            if output.temperature != nil, !temperatureAvailable {
+                temperatureAvailable = true
+            }
+            updateLabel()
             guard panelVisible else { return }
             system = output.system
+            temperature = output.temperature
             if let snapshot = output.processes {
                 processes = snapshot
             }

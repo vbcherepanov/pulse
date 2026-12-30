@@ -55,6 +55,12 @@ struct PanelView: View {
                 .font(.headline)
             Text(Formatting.percent(model.system?.totalCPU ?? 0))
                 .font(.title2.weight(.semibold).monospacedDigit())
+            if let temperature = model.temperature {
+                Text(Formatting.temperature(celsius: temperature, scale: model.temperatureScale))
+                    .font(.title3.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .help("Hottest CPU core")
+            }
             Spacer()
             VStack(alignment: .trailing, spacing: 2) {
                 Text("Load  \(Formatting.loadAverage(model.system?.loadAverage ?? []))")
@@ -186,6 +192,18 @@ struct PanelView: View {
                     .foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            Toggle("Temperature in menu bar", isOn: Binding(
+                get: { model.temperatureInMenuBar },
+                set: { model.setTemperatureInMenuBar($0) }
+            ))
+            .toggleStyle(.checkbox)
+            .font(.callout)
+            .disabled(!model.temperatureAvailable)
+            .help(
+                model.temperatureAvailable
+                    ? "Show the CPU temperature next to the load"
+                    : "This Mac gives no CPU temperature reading"
+            )
             HStack {
                 Toggle("Launch at login", isOn: Binding(
                     get: { model.launchAtLogin },

@@ -166,7 +166,119 @@ final class KeepAwakeTests: XCTestCase {
     }
 }
 
+final class TemperatureTests: XCTestCase {
+    func testFloatValueIsLittleEndian() {
+        let bytes = withUnsafeBytes(of: Float32(61.25).bitPattern.littleEndian) { Array($0) }
+        XCTAssertEqual(SMCValue(type: "flt ", bytes: bytes).celsius, 61.25)
+    }
+
+    func testFixedPointValueIsBigEndian() {
+        XCTAssertEqual(SMCValue(type: "sp78", bytes: [0x3D, 0x80]).celsius, 61.5)
+        XCTAssertEqual(SMCValue(type: "sp78", bytes: [0xFF, 0x00]).celsius, -1)
+    }
+
+    func testOtherTypesAndSizesAreNotTemperatures() {
+        XCTAssertNil(SMCValue(type: "ui8 ", bytes: [61]).celsius)
+        XCTAssertNil(SMCValue(type: "flt ", bytes: [0, 0]).celsius)
+        XCTAssertNil(SMCValue(type: "sp78", bytes: [0x3D]).celsius)
+        let notANumber = withUnsafeBytes(of: Float32.nan.bitPattern.littleEndian) { Array($0) }
+        XCTAssertNil(SMCValue(type: "flt ", bytes: notANumber).celsius)
+    }
+
+    func testKeyNamesPackToFourBytes() {
+        XCTAssertEqual(SMCCode.pack("Tp01"), 0x5470_3031)
+        XCTAssertEqual(SMCCode.unpack(0x5470_3031), "Tp01")
+        XCTAssertNil(SMCCode.pack("Tp0"))
+        XCTAssertNil(SMCCode.pack("Tp°"))
+    }
+
+    func testChipGeneration() {
+        XCTAssertEqual(CPUSensors.generation(chip: "Apple M2 Max"), "M2")
+        XCTAssertEqual(CPUSensors.generation(chip: "Apple M4"), "M4")
+        XCTAssertEqual(CPUSensors.generation(chip: "Apple A18 Pro"), "A18")
+        XCTAssertNil(CPUSensors.generation(chip: "Intel(R) Core(TM) i9-9980HK CPU @ 2.40GHz"))
+    }
+
+    func testKnownKeysByGeneration() {
+        XCTAssertEqual(CPUSensors.knownKeys(chip: "Apple M1 Pro")?.contains("Tp0T"), true)
+        XCTAssertEqual(CPUSensors.knownKeys(chip: "Apple M3 Max")?.contains("Tf04"), true)
+        XCTAssertNil(CPUSensors.knownKeys(chip: "Apple M99"))
+        XCTAssertNil(CPUSensors.knownKeys(chip: "Intel(R) Core(TM) i7-8750H CPU @ 2.20GHz"))
+    }
+
+    func testFallbackRuleForUnlistedChips() {
+        let apple = "Apple M99"
+        XCTAssertTrue(CPUSensors.looksLikeCPUKey("Tp0A", chip: apple))
+        XCTAssertTrue(CPUSensors.looksLikeCPUKey("Te05", chip: apple))
+        XCTAssertFalse(CPUSensors.looksLikeCPUKey("Tg05", chip: apple))
+        XCTAssertFalse(CPUSensors.looksLikeCPUKey("TC0D", chip: apple))
+
+        let intel = "Intel(R) Core(TM) i9-9980HK CPU @ 2.40GHz"
+        XCTAssertTrue(CPUSensors.looksLikeCPUKey("TC0D", chip: intel))
+        XCTAssertTrue(CPUSensors.looksLikeCPUKey("TC3C", chip: intel))
+        XCTAssertFalse(CPUSensors.looksLikeCPUKey("TC0P", chip: intel))
+        XCTAssertFalse(CPUSensors.looksLikeCPUKey("TCGC", chip: intel))
+        XCTAssertFalse(CPUSensors.looksLikeCPUKey("Tp01", chip: intel))
+    }
+
+    func testKeySelection() {
+        let available = ["Tp01", "Tp02", "Tp1h", "Te04", "Te05", "Tg05", "Tf04", "TC0D", "#KEY"]
+        XCTAssertEqual(CPUSensors.keys(among: available, chip: "Apple M2 Max"), ["Tp01", "Tp1h", "Te04", "Te05"])
+        XCTAssertEqual(CPUSensors.keys(among: available, chip: "Apple M3"), ["Te04", "Te05", "Tf04"])
+        XCTAssertEqual(CPUSensors.keys(among: available, chip: "Apple M99"), ["Tp01", "Tp02", "Tp1h", "Te04", "Te05"])
+        XCTAssertEqual(CPUSensors.keys(among: available, chip: "Intel(R) Core(TM) i7"), ["TC0D"])
+    }
+
+    func testReadingIsHeldThroughShortGaps() {
+        let start = Date(timeIntervalSince1970: 1_000)
+        var held = HeldReading()
+        XCTAssertNil(held.update(nil, at: start))
+        XCTAssertEqual(held.update(61, at: start), 61)
+        XCTAssertEqual(held.update(nil, at: start.addingTimeInterval(HeldReading.holdInterval)), 61)
+        XCTAssertNil(held.update(nil, at: start.addingTimeInterval(HeldReading.holdInterval + 1)))
+        XCTAssertNil(held.update(nil, at: start.addingTimeInterval(2)))
+        XCTAssertEqual(held.update(58, at: start.addingTimeInterval(HeldReading.holdInterval + 2)), 58)
+    }
+
+    func testHottestSkipsDeadSensors() {
+        XCTAssertEqual(CPUSensors.hottest([0, 6.7, 58.4, 69.3, 61.0]), 69.3)
+        XCTAssertEqual(CPUSensors.hottest([55, 250]), 55)
+        XCTAssertNil(CPUSensors.hottest([0, 4.6, -7.1]))
+        XCTAssertNil(CPUSensors.hottest([]))
+    }
+
+    func testTemperatureFormatting() {
+        XCTAssertEqual(Formatting.temperature(celsius: 53.6, scale: .celsius), "54°C")
+        XCTAssertEqual(Formatting.temperature(celsius: 53.6, scale: .celsius, compact: true), "54°")
+        XCTAssertEqual(Formatting.temperature(celsius: 100, scale: .fahrenheit), "212°F")
+        XCTAssertEqual(Formatting.temperature(celsius: 54, scale: .fahrenheit, compact: true), "129°")
+    }
+}
+
 final class LiveSamplerTests: XCTestCase {
+    func testTemperatureSamplerReadsThisMachine() throws {
+        let sampler: TemperatureSampler
+        do {
+            sampler = try TemperatureSampler()
+        } catch SamplerError.sensorsUnavailable {
+            throw XCTSkip("This machine has no readable CPU temperature sensors")
+        }
+        let reading = try XCTUnwrap(try sampler.sample())
+        XCTAssertTrue(CPUSensors.validCelsius.contains(reading), "\(reading)")
+    }
+
+    func testControllerListsKeysAndReportsMissingOnes() throws {
+        let controller: SMCConnection
+        do {
+            controller = try SMCConnection()
+        } catch SamplerError.sensorsUnavailable {
+            throw XCTSkip("This machine has no sensor controller")
+        }
+        XCTAssertGreaterThan(try controller.allKeys().count, 100)
+        XCTAssertNil(try controller.read("Zz9!"))
+        XCTAssertThrowsError(try controller.read("toolong"))
+    }
+
     func testSystemSamplerReadsThisMachine() throws {
         let sampler = SystemSampler()
         _ = try sampler.sample()
