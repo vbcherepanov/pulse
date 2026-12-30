@@ -11,7 +11,7 @@ A small macOS menu bar monitor: CPU load per core, CPU temperature, memory, the 
 [Download](https://github.com/vbcherepanov/pulse/releases/latest) · [Changelog](CHANGELOG.md) · [Donate](#support-the-project)
 
 <p align="center">
-  <img src="docs/panel.png" alt="Pulse panel: CPU per core, memory, top five apps, keep awake switch" width="400">
+  <img src="docs/panel.png" alt="Pulse panel: CPU load and temperature, load per core, memory, top five apps, keep awake switch" width="400">
 </p>
 
 ## The problem
